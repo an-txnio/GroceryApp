@@ -7,7 +7,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Product Catalog Management</h1>
-            <p class="text-muted small mb-0">Manage grocery items, categories, markup pricing, and monitor live stock levels.</p>
+            
         </div>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">
