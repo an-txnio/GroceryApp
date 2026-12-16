@@ -7,7 +7,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Supplier Management</h1>
-            <p class="text-muted small mb-0">Register merchandise suppliers and maintain active vendor contact details.</p>
+
         </div>
         <span class="badge text-bg-light border px-3 py-2">
             Total Suppliers: <strong>{{ $suppliers->count() }}</strong>

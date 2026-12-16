@@ -7,7 +7,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Sales Management</h1>
-            <p class="text-muted small mb-0">Monitor product sales performance and filter itemized transaction receipts.</p>
+
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge text-bg-light border px-3 py-2">

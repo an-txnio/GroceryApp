@@ -7,7 +7,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Point-of-Sale Terminal</h1>
-            <p class="text-muted small mb-0">Search catalog items, add quantities to the cart, and process customer checkouts.</p>
+            
         </div>
         <a href="{{ route('sales.index') }}" class="btn btn-outline-primary btn-sm">
             View Sales Log

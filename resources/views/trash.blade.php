@@ -7,7 +7,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Product Trash</h1>
-            <p class="text-muted small mb-0">Restore archived products to the catalog or permanently remove them.</p>
+            
         </div>
         <a href="{{ route('products.index') }}" class="btn btn-outline-secondary">
             ← Back to Products

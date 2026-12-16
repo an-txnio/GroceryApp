@@ -7,9 +7,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Stock Purchase & Receiving</h1>
-            <p class="text-muted small mb-0">
-                Click any purchase order row to inspect delivery line items, supplier details, and total purchase cost.
-            </p>
+
         </div>
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#receiveDeliveryModal">
             + Receive Delivery
