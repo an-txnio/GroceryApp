@@ -9,7 +9,7 @@
 <body class="bg-light">
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm mb-4">
-    <div class="container-fluid px-4">
+    <div class="container-fluid px-4 my-2">
         <span class="navbar-brand fw-bold">G5 System</span>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
             <span class="navbar-toggler-icon"></span>
@@ -30,12 +30,12 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="/purchases">Receiving</a>
+                    <a class="nav-link" href="/purchases">Stocks</a>
                 </li>
                 <li class="nav-item">
                     <a href="{{ route('employees.index') }}"
                         class="nav-link {{ request()->routeIs('employees.*') ? 'active fw-semibold text-white' : '' }}">
-                        Personnel
+                        Employees
                     </a>
                 </li>
                 <li class="nav-item">
