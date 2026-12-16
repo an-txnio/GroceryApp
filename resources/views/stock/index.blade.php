@@ -2,25 +2,18 @@
 @section('title', 'Stock & Purchases')
 
 @section('content')
-<div class="container py-4">
+<div class="py-2">
     {{-- Page Header --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Stock Purchase & Receiving</h1>
-
         </div>
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#receiveDeliveryModal">
             + Receive Delivery
         </button>
     </div>
 
-    {{-- Alerts --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
+    {{-- Form Validation Errors (Session success/error alerts are rendered in layouts.header) --}}
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             <strong>Please review the form inputs:</strong>
@@ -35,14 +28,29 @@
 
     {{-- Purchase Orders Table --}}
     <div class="card shadow-sm border-0">
-        <div class="card-header bg-white py-3">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
             <h2 class="h6 fw-bold mb-0">Purchase Orders</h2>
+
+            <form method="GET" action="{{ route('stock.index') }}" class="d-flex flex-wrap gap-2">
+                <input type="text"
+                       name="search"
+                       value="{{ $search ?? request('search', '') }}"
+                       class="form-control form-control-sm"
+                       style="min-width: 240px;"
+                       placeholder="Search PO #, supplier, staff, product..."
+                       maxlength="100">
+                <button type="submit" class="btn btn-sm btn-primary">Search</button>
+                @if(!empty($search ?? request('search')))
+                    <a href="{{ route('stock.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                @endif
+            </form>
         </div>
+
         <div class="table-responsive">
             <table class="table table-hover mb-0 align-middle">
                 <thead class="table-light">
                     <tr>
-                        <th style="width: 44px;" class="text-center"></th>
+                        <th style="width: 52px;" class="text-center"></th>
                         <th>PO ID</th>
                         <th>Order Date</th>
                         <th>Supplier</th>
@@ -55,7 +63,6 @@
                     @forelse ($purchaseOrders as $po)
                         @php
                             $collapseId = 'purchase-order-' . $po->stock_purchase_id;
-                            $supplierSpecId = 'supplier-spec-' . $po->stock_purchase_id;
                             $employeeFullName = trim(implode(' ', array_filter([
                                 $po->employee->first_name ?? null,
                                 $po->employee->middle_name ?? null,
@@ -63,28 +70,29 @@
                             ])));
                         @endphp
 
-                        {{-- Clickable Purchase Order Row --}}
-                        <tr class="po-row" style="cursor: pointer;"
+                        {{-- Clickable Purchase Order Row (Colorized when collapsed) --}}
+                        <tr class="po-row table-primary bg-opacity-25"
+                            style="cursor: pointer;"
                             data-bs-toggle="collapse"
                             data-bs-target="#{{ $collapseId }}"
                             aria-expanded="false"
                             aria-controls="{{ $collapseId }}">
-                            <td class="text-center text-muted">
-                                <span class="chevron-icon">▾</span>
+                            <td class="text-center">
+                                <span class="badge rounded-pill text-bg-primary po-chevron-badge">▾</span>
                             </td>
-                            <td class="fw-semibold">#{{ $po->stock_purchase_id }}</td>
+                            <td class="fw-semibold text-primary">#{{ $po->stock_purchase_id }}</td>
                             <td>{{ optional($po->order_date)->format('Y-m-d') ?? $po->order_date }}</td>
                             <td class="fw-semibold">{{ $po->supplier->supplier_name ?? '—' }}</td>
                             <td>{{ $employeeFullName !== '' ? $employeeFullName : '—' }}</td>
                             <td class="text-center">
-                                <span class="badge text-bg-secondary">{{ $po->details->count() }}</span>
+                                <span class="badge text-bg-info">{{ $po->details->count() }}</span>
                             </td>
                             <td class="text-end fw-semibold">
                                 ₱{{ number_format((float) $po->total_cost, 2) }}
                             </td>
                         </tr>
 
-                        {{-- Expandable Line Items & Supplier Specifics --}}
+                        {{-- Expandable Line Items --}}
                         <tr>
                             <td colspan="7" class="p-0 border-0">
                                 <div class="collapse bg-light p-3" id="{{ $collapseId }}">
@@ -92,52 +100,9 @@
                                         <span class="fw-semibold small text-uppercase text-muted">
                                             Delivery Line Items — Purchase Order #{{ $po->stock_purchase_id }}
                                         </span>
-
-                                        <div class="d-flex align-items-center gap-3">
-                                            <button type="button"
-                                                    class="btn btn-sm btn-outline-secondary supplier-toggle-btn"
-                                                    data-bs-toggle="collapse"
-                                                    data-bs-target="#{{ $supplierSpecId }}"
-                                                    data-target="#{{ $supplierSpecId }}"
-                                                    aria-expanded="false"
-                                                    aria-controls="{{ $supplierSpecId }}">
-                                                Show Supplier Specifics
-                                            </button>
-
-                                            <span class="small text-muted">
-                                                Total Purchase Cost: <strong>₱{{ number_format((float) $po->total_cost, 2) }}</strong>
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {{-- Collapsible Supplier Specifics Panel --}}
-                                    <div class="collapse mb-3" id="{{ $supplierSpecId }}">
-                                        <div class="card card-body bg-white border">
-                                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                                <strong class="small text-uppercase text-muted">Supplier Specifics</strong>
-                                                <span class="badge {{ ($po->supplier->is_active ?? false) ? 'text-bg-success' : 'text-bg-secondary' }}">
-                                                    {{ ($po->supplier->is_active ?? false) ? 'Active' : 'Inactive' }}
-                                                </span>
-                                            </div>
-                                            <div class="row g-2 small">
-                                                <div class="col-md-4">
-                                                    <span class="text-muted">Supplier Name:</span>
-                                                    <div class="fw-semibold">{{ $po->supplier->supplier_name ?? '—' }}</div>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <span class="text-muted">Contact Number:</span>
-                                                    <div class="fw-semibold">{{ $po->supplier->contact_num ?? '—' }}</div>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <span class="text-muted">Email Address:</span>
-                                                    <div class="fw-semibold">{{ $po->supplier->email_address ?? '—' }}</div>
-                                                </div>
-                                                <div class="col-12">
-                                                    <span class="text-muted">Address:</span>
-                                                    <div class="fw-semibold">{{ $po->supplier->address ?? '—' }}</div>
-                                                </div>
-                                            </div>
-                                        </div>
+                                        <span class="small text-muted">
+                                            Total Purchase Cost: <strong>₱{{ number_format((float) $po->total_cost, 2) }}</strong>
+                                        </span>
                                     </div>
 
                                     <div class="table-responsive">
@@ -187,7 +152,11 @@
                     @empty
                         <tr>
                             <td colspan="7" class="text-center text-muted py-4">
-                                No purchase orders recorded yet. Click <strong>+ Receive Delivery</strong> to add one.
+                                @if(!empty($search ?? request('search')))
+                                    No purchase orders matched "<strong>{{ $search ?? request('search') }}</strong>".
+                                @else
+                                    No purchase orders recorded yet. Click <strong>+ Receive Delivery</strong> to add one.
+                                @endif
                             </td>
                         </tr>
                     @endforelse
@@ -288,23 +257,30 @@
 </div>
 
 <script>
-    document.querySelectorAll('.supplier-toggle-btn').forEach((btn) => {
-        btn.addEventListener('click', (event) => {
-            event.stopPropagation();
-            const selector = btn.getAttribute('data-bs-target') || btn.getAttribute('data-target');
-            const panel = document.querySelector(selector);
-            if (!panel) return;
+    document.querySelectorAll('.po-row').forEach((row) => {
+        const targetSelector = row.getAttribute('data-bs-target');
+        const collapseEl = targetSelector ? document.querySelector(targetSelector) : null;
+        const badge = row.querySelector('.po-chevron-badge');
 
-            if (window.bootstrap?.Collapse) {
-                const instance = window.bootstrap.Collapse.getOrCreateInstance(panel, { toggle: false });
-                instance.toggle();
-                const isShown = !panel.classList.contains('show');
-                btn.textContent = isShown ? 'Hide Supplier Specifics' : 'Show Supplier Specifics';
-                btn.setAttribute('aria-expanded', String(isShown));
-            } else {
-                const isShown = panel.classList.toggle('show');
-                btn.textContent = isShown ? 'Hide Supplier Specifics' : 'Show Supplier Specifics';
-                btn.setAttribute('aria-expanded', String(isShown));
+        if (!collapseEl) return;
+
+        collapseEl.addEventListener('show.bs.collapse', () => {
+            row.classList.remove('table-primary', 'bg-opacity-25');
+            row.classList.add('table-active');
+            if (badge) {
+                badge.classList.remove('text-bg-primary');
+                badge.classList.add('text-bg-dark');
+                badge.textContent = '▴';
+            }
+        });
+
+        collapseEl.addEventListener('hide.bs.collapse', () => {
+            row.classList.remove('table-active');
+            row.classList.add('table-primary', 'bg-opacity-25');
+            if (badge) {
+                badge.classList.remove('text-bg-dark');
+                badge.classList.add('text-bg-primary');
+                badge.textContent = '▾';
             }
         });
     });

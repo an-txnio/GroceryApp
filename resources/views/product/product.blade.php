@@ -2,38 +2,19 @@
 @section('title', 'Products')
 
 @section('content')
-<div class="container py-4">
+<div class="py-2">
     {{-- Page Header --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Product Catalog Management</h1>
-            
+            <p class="text-muted small mb-0">Manage grocery items, categories, markup pricing, and monitor live stock levels.</p>
         </div>
         <div class="d-flex gap-2">
-            @if(Route::has('products.trash'))
-                <a href="{{ route('trash') }}" class="btn btn-outline-secondary">
-                    Trash
-                </a>
-            @endif
             <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">
                 + Add Product
             </button>
         </div>
     </div>
-
-    {{-- Alerts --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
 
     {{-- Catalog Card --}}
     <div class="card shadow-sm border-0">
@@ -42,14 +23,19 @@
                 <div class="row g-2 align-items-center">
                     <div class="col-md-4">
                         <input type="text" name="search" class="form-control form-control-sm"
-                               placeholder="Search product name or category..." value="{{ request('search') }}" maxlength="100">
+                               placeholder="Search Product ID or Product Name..."
+                               value="{{ request('search') }}" maxlength="100">
                     </div>
+
                     <div class="col-md-2">
                         <select name="sort" class="form-select form-select-sm">
                             <option value="">Sort By</option>
+                            <option value="id_asc" {{ request('sort') == 'id_asc' ? 'selected' : '' }}>Product ID (Ascending)</option>
+                            <option value="id_desc" {{ request('sort') == 'id_desc' ? 'selected' : '' }}>Product ID (Descending)</option>
                             <option value="stock_asc" {{ request('sort') == 'stock_asc' ? 'selected' : '' }}>Stock Low to High</option>
                         </select>
                     </div>
+
                     <div class="col-md-2">
                         <select name="category" class="form-select form-select-sm">
                             <option value="">All Categories</option>
@@ -60,6 +46,7 @@
                             @endforeach
                         </select>
                     </div>
+
                     <div class="col-md-2">
                         <select name="filter" class="form-select form-select-sm">
                             <option value="">All Stock</option>
@@ -67,6 +54,7 @@
                             <option value="out_of_stock" {{ request('filter') == 'out_of_stock' ? 'selected' : '' }}>Out of Stock</option>
                         </select>
                     </div>
+
                     <div class="col-md-2 d-flex gap-2">
                         <button type="submit" class="btn btn-sm btn-primary w-100">Apply</button>
                         @if(request()->filled('search') || request()->filled('category') || request()->filled('filter') || request()->filled('sort'))
@@ -195,12 +183,12 @@
                     </div>
 
                     <div class="mb-3">
-                        <label for="add_markup_perc" class="form-label">Markup Value <span class="text-danger">*</span></label>
+                        <label for="add_markup_perc" class="form-label">Markup Multiplier <span class="text-danger">*</span></label>
                         <input type="number" name="markup_perc" id="add_markup_perc"
                                class="form-control @if(old('form_source') == 'add') @error('markup_perc') is-invalid @enderror @endif"
                                value="{{ old('form_source') == 'add' ? old('markup_perc') : '' }}"
-                               min="0" max="9.99" step="0.01" placeholder="Example: 1.20" required>
-                        <div class="form-text">Enter a value between 0.00 and 9.99.</div>
+                               min="1.00" max="9.99" step="0.01" placeholder="Example: 1.20" required>
+                        <div class="form-text">Enter a multiplier between 1.00 and 9.99 (validated by TR_Product_In_Validate).</div>
                         @if(old('form_source') == 'add')
                             @error('markup_perc')
                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -208,8 +196,18 @@
                         @endif
                     </div>
 
-                    <div class="alert alert-info small mb-0">
-                        Unit price and stock quantity are managed automatically through the inventory system.
+                    <div class="mb-0">
+                        <label for="add_unit_price" class="form-label">Unit Price <span class="text-danger">*</span></label>
+                        <input type="number" name="unit_price" id="add_unit_price"
+                               class="form-control @if(old('form_source') == 'add') @error('unit_price') is-invalid @enderror @endif"
+                               value="{{ old('form_source') == 'add' ? old('unit_price') : '' }}"
+                               min="0.01" max="99999999.99" step="0.01" placeholder="Example: 103.00" required>
+                        <div class="form-text">Must be greater than 0.00 for SP_AddProduct and TR_Product_In_Validate.</div>
+                        @if(old('form_source') == 'add')
+                            @error('unit_price')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        @endif
                     </div>
                 </div>
 
@@ -269,11 +267,18 @@
                                    maxlength="100" required>
                         </div>
 
-                        <div class="mb-0">
-                            <label for="edit_markup_{{ $product->product_id }}" class="form-label">Markup Value <span class="text-danger">*</span></label>
+                        <div class="mb-3">
+                            <label for="edit_markup_{{ $product->product_id }}" class="form-label">Markup Multiplier <span class="text-danger">*</span></label>
                             <input type="number" name="markup_perc" id="edit_markup_{{ $product->product_id }}" class="form-control"
                                    value="{{ old('form_source') == 'edit' && old('editing_product_id') == $product->product_id ? old('markup_perc') : $product->markup_perc }}"
                                    min="0" max="9.99" step="0.01" required>
+                        </div>
+
+                        <div class="mb-0">
+                            <label for="edit_price_{{ $product->product_id }}" class="form-label">Unit Price <span class="text-danger">*</span></label>
+                            <input type="number" name="unit_price" id="edit_price_{{ $product->product_id }}" class="form-control"
+                                   value="{{ old('form_source') == 'edit' && old('editing_product_id') == $product->product_id ? old('unit_price') : $product->unit_price }}"
+                                   min="0.01" max="99999999.99" step="0.01" required>
                         </div>
                     </div>
 

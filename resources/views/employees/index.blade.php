@@ -2,31 +2,18 @@
 @section('title', 'Employees')
 
 @section('content')
-<div class="container py-4">
+<div class="py-2">
     {{-- Page Header --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Employee Management</h1>
-            
         </div>
         <span class="badge text-bg-light border px-3 py-2">
             Total Staff: <strong>{{ $employees->count() }}</strong>
         </span>
     </div>
 
-    {{-- Alerts --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
+    {{-- Form Validation Errors (Session success/error alerts are rendered in layouts.header) --}}
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             <strong>Please correct the following:</strong>
@@ -80,10 +67,14 @@
             <div class="card shadow-sm border-0">
                 <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
                     <h2 class="h6 fw-bold mb-0">Personnel Directory</h2>
-                    <form action="{{ route('employees.index') }}" method="GET" class="d-flex gap-2">
-                        <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm" placeholder="Search name, role, phone...">
-                        <button type="submit" class="btn btn-sm btn-primary">Search</button>
-                        @if($search)
+                    <form action="{{ route('employees.index') }}" method="GET" class="d-flex flex-wrap gap-2">
+                        <select name="sort" class="form-select form-select-sm w-auto">
+                            <option value="id_desc" {{ ($sort ?? request('sort', 'id_desc')) === 'id_desc' ? 'selected' : '' }}>ID (Descending)</option>
+                            <option value="id_asc" {{ ($sort ?? request('sort')) === 'id_asc' ? 'selected' : '' }}>ID (Ascending)</option>
+                        </select>
+                        <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm w-auto" placeholder="Search name, role, phone...">
+                        <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+                        @if($search || request()->filled('sort'))
                             <a href="{{ route('employees.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
                         @endif
                     </form>

@@ -2,31 +2,18 @@
 @section('title', 'POS Terminal')
 
 @section('content')
-<div class="container py-4">
+<div class="py-2">
     {{-- Page Header --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Point-of-Sale Terminal</h1>
-            
         </div>
         <a href="{{ route('sales.index') }}" class="btn btn-outline-primary btn-sm">
             View Sales Log
         </a>
     </div>
 
-    {{-- Alerts --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
+    {{-- Validation Errors (Session success/error alerts are rendered in layouts.header) --}}
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             <strong>Please correct the following:</strong>
@@ -71,11 +58,13 @@
                             </label>
                             <select name="product_id" id="product_id" class="form-select" size="8" required>
                                 @forelse($products as $product)
-                                    <option value="{{ $product->product_id }}" {{ old('product_id') == $product->product_id ? 'selected' : '' }}>
-                                        {{ $product->product_name }} — ₱{{ number_format($product->unit_price, 2) }} (Stock: {{ $product->total_quantity }})
-                                    </option>
+                                    @if(($product->is_active ?? 1) == 1)
+                                        <option value="{{ $product->product_id }}" {{ old('product_id') == $product->product_id ? 'selected' : '' }}>
+                                            {{ $product->product_name }} — ₱{{ number_format($product->unit_price, 2) }} (Stock: {{ $product->total_quantity }})
+                                        </option>
+                                    @endif
                                 @empty
-                                    <option value="" disabled>No products found</option>
+                                    <option value="" disabled>No active products found</option>
                                 @endforelse
                             </select>
                         </div>
@@ -164,9 +153,11 @@
                                 <select name="employee_id" id="employee_id" class="form-select @error('employee_id') is-invalid @enderror" required>
                                     <option value="" disabled {{ old('employee_id') ? '' : 'selected' }}>Select Cashier</option>
                                     @foreach($cashiers as $cashier)
-                                        <option value="{{ $cashier->employee_id }}" {{ old('employee_id') == $cashier->employee_id ? 'selected' : '' }}>
-                                            {{ $cashier->first_name }} {{ $cashier->last_name }}
-                                        </option>
+                                        @if(($cashier->is_active ?? 1) == 1 && strtoupper(trim($cashier->role ?? 'CASHIER')) === 'CASHIER')
+                                            <option value="{{ $cashier->employee_id }}" {{ old('employee_id') == $cashier->employee_id ? 'selected' : '' }}>
+                                                {{ $cashier->first_name }} {{ $cashier->last_name }}
+                                            </option>
+                                        @endif
                                     @endforeach
                                 </select>
                                 @error('employee_id')
@@ -178,9 +169,16 @@
                                 <label for="payment_method" class="form-label">
                                     Payment Method <span class="text-danger">*</span>
                                 </label>
+                                @php
+                                    $validPaymentMethods = collect($paymentMethods ?? ['CASH', 'GCASH', 'MAYA'])
+                                        ->map(fn($m) => strtoupper(trim($m)))
+                                        ->filter(fn($m) => in_array($m, ['CASH', 'GCASH', 'MAYA']))
+                                        ->unique()
+                                        ->values();
+                                @endphp
                                 <select name="payment_method" id="payment_method" class="form-select @error('payment_method') is-invalid @enderror" required>
                                     <option value="" disabled {{ old('payment_method') ? '' : 'selected' }}>Select Payment</option>
-                                    @foreach($paymentMethods as $method)
+                                    @foreach($validPaymentMethods as $method)
                                         <option value="{{ $method }}" {{ old('payment_method') === $method ? 'selected' : '' }}>
                                             {{ $method }}
                                         </option>

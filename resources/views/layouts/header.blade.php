@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'G5 Inventory & POS System')</title>
+    <title>@yield('title', 'Grocery Management System')</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 </head>
@@ -11,25 +11,18 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm mb-4">
     <div class="container-fluid px-4 my-2">
-        <a class="navbar-brand fw-bold" href="{{ route('pos.index') }}">G5 System</a>
+        <a class="navbar-brand fw-bold" href="{{ route('pos.index') }}">Grocery Management System</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
             <span class="navbar-toggler-icon"></span>
         </button>
 
         <div class="collapse navbar-collapse" id="mainNav">
-            <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-1">
-                <li class="nav-item">
-                    <a href="{{ route('products.index') }}"
-                       class="nav-link {{ request()->routeIs('products.*') ? 'active fw-semibold text-white' : '' }}"
-                       @if(request()->routeIs('products.*')) aria-current="page" @endif>
-                        Products
-                    </a>
-                </li>
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 align-items-lg-center gap-2">
                 <li class="nav-item">
                     <a href="{{ route('pos.index') }}"
-                       class="nav-link {{ request()->routeIs('pos.*') ? 'active fw-semibold text-white' : '' }}"
+                       class="btn btn-sm px-3 fw-semibold {{ request()->routeIs('pos.*') ? 'btn-success text-white shadow-sm' : 'btn-outline-success' }}"
                        @if(request()->routeIs('pos.*')) aria-current="page" @endif>
-                        POS Terminal
+                        <i class="bi bi-cash-register me-1"></i>POS Terminal
                     </a>
                 </li>
                 <li class="nav-item">
@@ -37,6 +30,13 @@
                        class="nav-link {{ request()->routeIs('sales.*') ? 'active fw-semibold text-white' : '' }}"
                        @if(request()->routeIs('sales.*')) aria-current="page" @endif>
                         Sales Log
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ route('products.index') }}"
+                       class="nav-link {{ request()->routeIs('products.*') ? 'active fw-semibold text-white' : '' }}"
+                       @if(request()->routeIs('products.*')) aria-current="page" @endif>
+                        Products
                     </a>
                 </li>
                 <li class="nav-item">

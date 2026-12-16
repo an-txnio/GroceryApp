@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Product;
 use App\Models\Stock;
 use App\Models\Supplier;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,16 +15,37 @@ use Illuminate\View\View;
 class StockMngmnt extends Controller
 {
     /**
-     * Display purchase orders (4.2) and dropdown options for receiving deliveries (4.1).
+     * Display purchase orders and dropdown options for receiving deliveries.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
+        $search = trim((string) $request->query('search', ''));
+        $cleanPoId = ltrim($search, '#');
+
         $purchaseOrders = Stock::query()
             ->with([
                 'supplier:supplier_id,supplier_name',
                 'employee:employee_id,first_name,middle_name,last_name',
                 'details.product:product_id,product_name,category,unit_price',
             ])
+            ->when($search !== '', function ($query) use ($search, $cleanPoId) {
+                $query->where(function ($q) use ($search, $cleanPoId) {
+                    $q->where('stock_purchase_id', 'LIKE', "%{$cleanPoId}%")
+                        ->orWhere('order_date', 'LIKE', "%{$search}%")
+                        ->orWhereHas('supplier', function ($sq) use ($search) {
+                            $sq->where('supplier_name', 'LIKE', "%{$search}%");
+                        })
+                        ->orWhereHas('employee', function ($eq) use ($search) {
+                            $eq->where('first_name', 'LIKE', "%{$search}%")
+                                ->orWhere('middle_name', 'LIKE', "%{$search}%")
+                                ->orWhere('last_name', 'LIKE', "%{$search}%");
+                        })
+                        ->orWhereHas('details.product', function ($pq) use ($search) {
+                            $pq->where('product_name', 'LIKE', "%{$search}%")
+                                ->orWhere('category', 'LIKE', "%{$search}%");
+                        });
+                });
+            })
             ->orderByDesc('order_date')
             ->orderByDesc('stock_purchase_id')
             ->get();
@@ -48,12 +70,13 @@ class StockMngmnt extends Controller
             'purchaseOrders',
             'suppliers',
             'employees',
-            'products'
+            'products',
+            'search'
         ));
     }
 
     /**
-     * Handle 4.1 Receive Delivery Form Modal submission.
+     * Handle Receive Delivery Form Modal submission via SP_AddStockPurchase.
      */
     public function storeDelivery(Request $request): RedirectResponse
     {
@@ -68,31 +91,25 @@ class StockMngmnt extends Controller
             'quantity_received' => ['required', 'integer', 'gt:0'],
         ]);
 
-        DB::transaction(function () use ($validated) {
-            $quantityReceived = (int) $validated['quantity_received'];
-            $unitCost = (float) $validated['unit_cost'];
-            $lineSubtotal = round($unitCost * $quantityReceived, 2);
-
-            $stock = Stock::create([
-                'employee_id' => $validated['employee_id'],
-                'supplier_id' => $validated['supplier_id'],
-                'order_date'  => $validated['order_date'] ?? $validated['delivery_date'],
-                'total_cost'  => $lineSubtotal,
+        try {
+            DB::statement('CALL SP_AddStockPurchase(?, ?, ?, ?, ?, ?)', [
+                (int) $validated['employee_id'],
+                (int) $validated['supplier_id'],
+                (int) $validated['product_id'],
+                (float) $validated['unit_cost'],
+                $validated['delivery_date'],
+                (int) $validated['quantity_received'],
             ]);
+        } catch (QueryException $e) {
+            $sqlError = $e->errorInfo[2] ?? 'Database validation error.';
 
-            $stock->details()->create([
-                'product_id'        => $validated['product_id'],
-                'unit_cost'         => $unitCost,
-                'delivery_date'     => $validated['delivery_date'],
-                'quantity_received' => $quantityReceived,
-            ]);
-
-            Product::where('product_id', $validated['product_id'])
-                ->increment('total_quantity', $quantityReceived);
-        });
+            return back()
+                ->withInput()
+                ->with('error', "SP_AddStockPurchase / Stock Trigger blocked delivery: {$sqlError}");
+        }
 
         return redirect()
             ->route('stock.index')
-            ->with('success', 'Delivery recorded and purchase order created.');
+            ->with('success', 'Delivery recorded and purchase order created via SP_AddStockPurchase.');
     }
 }

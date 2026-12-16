@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\DB;
 use App\Models\Product;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ProductMngmnt extends Controller
 {
@@ -19,10 +20,9 @@ class ProductMngmnt extends Controller
 
             'category' => is_string($request->input('category'))
                 ? trim($request->input('category'))
-                : $request->input('category')
+                : $request->input('category'),
         ]);
     }
-
 
     // PRODUCT LIST
     public function index(Request $request)
@@ -30,15 +30,14 @@ class ProductMngmnt extends Controller
         // Show active products only
         $query = Product::where('is_active', 1);
 
-        // Search by product name or category
+        // Search by Product ID or Product Name ONLY
         if ($request->filled('search')) {
-
             $search = trim($request->search);
 
             if ($search !== '') {
                 $query->where(function ($q) use ($search) {
-                    $q->where('product_name', 'like', '%' . $search . '%')
-                      ->orWhere('category', 'like', '%' . $search . '%');
+                    $q->where('product_id', 'like', '%' . $search . '%')
+                      ->orWhere('product_name', 'like', '%' . $search . '%');
                 });
             }
         }
@@ -58,14 +57,22 @@ class ProductMngmnt extends Controller
         }
 
         // Sorting
-        if ($request->sort == 'stock_asc') {
-            $query->orderBy('total_quantity', 'asc');
-        } else {
-            $query->orderBy('product_name', 'asc');
+        switch ($request->sort) {
+            case 'id_asc':
+                $query->orderBy('product_id', 'asc');
+                break;
+            case 'id_desc':
+                $query->orderBy('product_id', 'desc');
+                break;
+            case 'stock_asc':
+                $query->orderBy('total_quantity', 'asc')
+                      ->orderBy('product_id', 'asc');
+                break;
+            default:
+                $query->orderBy('product_name', 'asc')
+                      ->orderBy('product_id', 'asc');
+                break;
         }
-
-        // Stable ordering for pagination
-        $query->orderBy('product_id', 'asc');
 
         // Pagination with filters preserved
         $products = $query->paginate(10)->withQueryString();
@@ -84,7 +91,6 @@ class ProductMngmnt extends Controller
         ));
     }
 
-
     // ADD PRODUCT
     public function store(Request $request)
     {
@@ -95,51 +101,64 @@ class ProductMngmnt extends Controller
                 'required',
                 'string',
                 'max:100',
-                Rule::unique((new Product)->getTable(), 'product_name')
+                Rule::unique((new Product)->getTable(), 'product_name'),
             ],
-
             'category' => [
                 'required',
                 'string',
-                'max:50'
+                'max:50',
             ],
-
             'markup_perc' => [
                 'required',
                 'numeric',
-                'min:0',
+                'min:1.00',
                 'max:9.99',
-                'decimal:0,2'
-            ]
+                'decimal:0,2',
+            ],
+            'unit_price' => [
+                'required',
+                'numeric',
+                'gt:0',
+                'max:99999999.99',
+                'decimal:0,2',
+            ],
         ], [
             'product_name.required' => 'Please enter a product name.',
             'product_name.max' => 'Product name cannot exceed 100 characters.',
             'product_name.unique' => 'This product name already exists.',
-
             'category.required' => 'Please select a category.',
             'category.max' => 'Category cannot exceed 50 characters.',
-
-            'markup_perc.required' => 'Please enter a markup value.',
+            'markup_perc.required' => 'Please enter a markup multiplier.',
             'markup_perc.numeric' => 'Markup must be a valid number.',
-            'markup_perc.min' => 'Markup cannot be negative.',
+            'markup_perc.min' => 'Markup multiplier must be at least 1.00.',
             'markup_perc.max' => 'Markup cannot exceed 9.99.',
-            'markup_perc.decimal' => 'Markup can have a maximum of 2 decimal places.'
+            'markup_perc.decimal' => 'Markup can have a maximum of 2 decimal places.',
+            'unit_price.required' => 'Please enter a unit price.',
+            'unit_price.numeric' => 'Unit price must be a valid number.',
+            'unit_price.gt' => 'Unit price must be greater than zero.',
+            'unit_price.max' => 'Unit price exceeds allowed maximum.',
+            'unit_price.decimal' => 'Unit price can have a maximum of 2 decimal places.',
         ]);
 
-        Product::create([
-            'product_name' => $validated['product_name'],
-            'category' => $validated['category'],
-            'markup_perc' => $validated['markup_perc'],
-            'unit_price' => 0,
-            'total_quantity' => 0,
-            'is_active' => 1
-        ]);
+        try {
+            DB::statement('CALL SP_AddProduct(?, ?, ?, ?)', [
+                $validated['product_name'],
+                $validated['category'],
+                $validated['markup_perc'],
+                $validated['unit_price'],
+            ]);
 
-        return redirect()
-            ->route('products.index')
-            ->with('success', 'Product added successfully.');
+            return redirect()
+                ->route('products.index')
+                ->with('success', 'Product added successfully via SP_AddProduct & TR_Product_In_Validate.');
+        } catch (QueryException $e) {
+            $sqlError = $e->errorInfo[2] ?? 'Database validation error.';
+
+            return back()
+                ->withInput()
+                ->with('error', "SP_AddProduct / TR_Product_In_Validate blocked insert: {$sqlError}");
+        }
     }
-
 
     // EDIT PRODUCT
     public function edit($id)
@@ -149,7 +168,6 @@ class ProductMngmnt extends Controller
 
         return response()->json($product);
     }
-
 
     // UPDATE PRODUCT
     public function update(Request $request, $id)
@@ -165,48 +183,65 @@ class ProductMngmnt extends Controller
                 'string',
                 'max:100',
                 Rule::unique($product->getTable(), 'product_name')
-                    ->ignore($product->getKey(), $product->getKeyName())
+                    ->ignore($product->getKey(), $product->getKeyName()),
             ],
-
             'category' => [
                 'required',
                 'string',
-                'max:50'
+                'max:50',
             ],
-
             'markup_perc' => [
                 'required',
                 'numeric',
                 'min:0',
                 'max:9.99',
-                'decimal:0,2'
-            ]
+                'decimal:0,2',
+            ],
+            'unit_price' => [
+                'required',
+                'numeric',
+                'gt:0',
+                'max:99999999.99',
+                'decimal:0,2',
+            ],
         ], [
             'product_name.required' => 'Please enter a product name.',
             'product_name.max' => 'Product name cannot exceed 100 characters.',
             'product_name.unique' => 'This product name already exists.',
-
             'category.required' => 'Please select a category.',
             'category.max' => 'Category cannot exceed 50 characters.',
-
-            'markup_perc.required' => 'Please enter a markup value.',
+            'markup_perc.required' => 'Please enter a markup multiplier.',
             'markup_perc.numeric' => 'Markup must be a valid number.',
             'markup_perc.min' => 'Markup cannot be negative.',
             'markup_perc.max' => 'Markup cannot exceed 9.99.',
-            'markup_perc.decimal' => 'Markup can have a maximum of 2 decimal places.'
+            'markup_perc.decimal' => 'Markup can have a maximum of 2 decimal places.',
+            'unit_price.required' => 'Please enter a unit price.',
+            'unit_price.numeric' => 'Unit price must be a valid number.',
+            'unit_price.gt' => 'Unit price must be greater than zero.',
+            'unit_price.max' => 'Unit price exceeds allowed maximum.',
+            'unit_price.decimal' => 'Unit price can have a maximum of 2 decimal places.',
         ]);
 
-        $product->update([
-            'product_name' => $validated['product_name'],
-            'category' => $validated['category'],
-            'markup_perc' => $validated['markup_perc']
-        ]);
+        try {
+            DB::statement('CALL SP_UpdateProduct(?, ?, ?, ?, ?)', [
+                $product->product_id,
+                $validated['product_name'],
+                $validated['category'],
+                $validated['markup_perc'],
+                $validated['unit_price'],
+            ]);
 
-        return redirect()
-            ->route('products.index')
-            ->with('success', 'Product updated successfully.');
+            return redirect()
+                ->route('products.index')
+                ->with('success', 'Product updated successfully via SP_UpdateProduct & TR_Product_Up_Validate.');
+        } catch (QueryException $e) {
+            $sqlError = $e->errorInfo[2] ?? 'Database validation error.';
+
+            return back()
+                ->withInput()
+                ->with('error', "SP_UpdateProduct / TR_Product_Up_Validate blocked update: {$sqlError}");
+        }
     }
-
 
     // MOVE PRODUCT TO TRASH
     public function destroy($id)
@@ -214,30 +249,34 @@ class ProductMngmnt extends Controller
         $product = Product::where('is_active', 1)
             ->findOrFail($id);
 
-        $product->update([
-            'is_active' => 0
-        ]);
+        try {
+            DB::statement('CALL SP_DeactivateProduct(?)', [$product->product_id]);
 
-        return redirect()
-            ->route('products.index')
-            ->with(
-                'success',
-                'Product moved to Trash successfully. You can restore it anytime.'
-            );
+            return redirect()
+                ->route('products.index')
+                ->with(
+                    'success',
+                    'Product moved to Trash successfully via SP_DeactivateProduct. You can restore it anytime.'
+                );
+        } catch (QueryException $e) {
+            $sqlError = $e->errorInfo[2] ?? 'Error deactivating product.';
+
+            return redirect()
+                ->route('products.index')
+                ->with('error', "SP_DeactivateProduct blocked action: {$sqlError}");
+        }
     }
-
 
     // VIEW TRASH
     public function trash()
-{
-    $products = Product::where('is_active', 0)
-        ->orderBy('product_name', 'asc')
-        ->orderBy('product_id', 'asc')
-        ->paginate(10);
+    {
+        $products = Product::where('is_active', 0)
+            ->orderBy('product_name', 'asc')
+            ->orderBy('product_id', 'asc')
+            ->paginate(10);
 
-    return view('trash', compact('products'));
-}
-
+        return view('trash', compact('products'));
+    }
 
     // RESTORE PRODUCT
     public function restore($id)
@@ -245,18 +284,23 @@ class ProductMngmnt extends Controller
         $product = Product::where('is_active', 0)
             ->findOrFail($id);
 
-        $product->update([
-            'is_active' => 1
-        ]);
+        try {
+            DB::statement('CALL SP_RestoreProduct(?)', [$product->product_id]);
 
-        return redirect()
-            ->route('trash')
-            ->with(
-                'success',
-                'Product restored successfully. It is now available in the product list.'
-            );
+            return redirect()
+                ->route('trash')
+                ->with(
+                    'success',
+                    'Product restored successfully via SP_RestoreProduct. It is now available in the product list.'
+                );
+        } catch (QueryException $e) {
+            $sqlError = $e->errorInfo[2] ?? 'Error restoring product.';
+
+            return redirect()
+                ->route('trash')
+                ->with('error', "SP_RestoreProduct blocked action: {$sqlError}");
+        }
     }
-
 
     // PERMANENTLY DELETE PRODUCT
     public function forceDelete($id)
@@ -275,7 +319,6 @@ class ProductMngmnt extends Controller
             ->exists();
 
         if ($hasPurchases || $hasSales) {
-
             return redirect()
                 ->route('trash')
                 ->with(
