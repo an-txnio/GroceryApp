@@ -166,20 +166,21 @@
     </div>
 </div>
 
-{{-- Receive Delivery Modal --}}
+{{-- Receive Delivery Modal (Multi-Product Batch with Shared Supplier, Processor & Delivery Date) --}}
 <div class="modal fade" id="receiveDeliveryModal" tabindex="-1" aria-labelledby="receiveDeliveryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <form action="{{ route('stock.deliveries.store') }}" method="POST" class="modal-content">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <form action="{{ route('stock.deliveries.store') }}" method="POST" id="receiveDeliveryForm" class="modal-content">
             @csrf
 
             <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="receiveDeliveryModalLabel">Receive Delivery</h5>
+                <h5 class="modal-title fw-bold" id="receiveDeliveryModalLabel">Receive Delivery Batch</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
             <div class="modal-body">
-                <div class="row g-3">
-                    <div class="col-md-6">
+                {{-- Shared Delivery Metadata --}}
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
                         <label for="supplier_id" class="form-label">Supplier <span class="text-danger">*</span></label>
                         <select name="supplier_id" id="supplier_id" class="form-select" required>
                             <option value="">Select Supplier</option>
@@ -191,7 +192,7 @@
                         </select>
                     </div>
 
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label for="employee_id" class="form-label">Processed By <span class="text-danger">*</span></label>
                         <select name="employee_id" id="employee_id" class="form-select" required>
                             <option value="">Select Employee</option>
@@ -210,47 +211,154 @@
                         </select>
                     </div>
 
-                    <div class="col-12">
-                        <label for="product_id" class="form-label">Product <span class="text-danger">*</span></label>
-                        <select name="product_id" id="product_id" class="form-select" required>
-                            <option value="">Select Product</option>
-                            @foreach ($products as $product)
-                                <option value="{{ $product->product_id }}" @selected(old('product_id') == $product->product_id)>
-                                    {{ $product->product_name }} ({{ $product->category }})
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label for="unit_cost" class="form-label">Unit Cost <span class="text-danger">*</span></label>
-                        <input type="number" name="unit_cost" id="unit_cost" step="0.01" min="0.01"
-                               value="{{ old('unit_cost') }}" class="form-control" placeholder="0.00" required>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label for="quantity_received" class="form-label">Quantity Received <span class="text-danger">*</span></label>
-                        <input type="number" name="quantity_received" id="quantity_received" step="1" min="1"
-                               value="{{ old('quantity_received') }}" class="form-control" placeholder="0" required>
-                    </div>
-
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label for="delivery_date" class="form-label">Delivery Date <span class="text-danger">*</span></label>
                         <input type="date" name="delivery_date" id="delivery_date"
                                value="{{ old('delivery_date', now()->toDateString()) }}" class="form-control" required>
                     </div>
+                </div>
 
-                    <div class="col-md-6">
-                        <label for="expiration_date" class="form-label">Expiration Date</label>
-                        <input type="date" name="expiration_date" id="expiration_date"
-                               value="{{ old('expiration_date') }}" class="form-control">
+                {{-- Sales-Processing Style Product Search & Line Entry Bar --}}
+                <div class="card bg-light border-0 mb-4">
+                    <div class="card-body">
+                        <div class="row g-2 align-items-end mb-3">
+                            <div class="col-md-5">
+                                <label for="product_search_input" class="form-label small fw-semibold mb-1">
+                                    Search Product
+                                </label>
+                                <input type="text" id="product_search_input" class="form-control form-control-sm"
+                                       placeholder="Type product name, ID, or category to filter...">
+                            </div>
+
+                            <div class="col-md-7">
+                                <label for="picker_product_id" class="form-label small fw-semibold mb-1">
+                                    Select Product <span class="text-danger">*</span>
+                                </label>
+                                <select id="picker_product_id" class="form-select form-select-sm">
+                                    <option value="">Choose an active product...</option>
+                                    @foreach ($products as $product)
+                                        <option value="{{ $product->product_id }}"
+                                                data-name="{{ $product->product_name }}"
+                                                data-category="{{ $product->category }}"
+                                                data-price="{{ $product->unit_price }}"
+                                                data-search="{{ strtolower($product->product_id . ' ' . $product->product_name . ' ' . $product->category) }}">
+                                            #{{ $product->product_id }} — {{ $product->product_name }} ({{ $product->category }})
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3">
+                                <label for="picker_unit_cost" class="form-label small fw-semibold mb-1">
+                                    Unit Cost (₱) <span class="text-danger">*</span>
+                                </label>
+                                <input type="number" id="picker_unit_cost" step="0.01" min="0.01"
+                                       class="form-control form-control-sm" placeholder="0.00">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label for="picker_quantity" class="form-label small fw-semibold mb-1">
+                                    Quantity Received <span class="text-danger">*</span>
+                                </label>
+                                <input type="number" id="picker_quantity" step="1" min="1"
+                                       class="form-control form-control-sm" placeholder="1" value="1">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label for="picker_expiration_date" class="form-label small fw-semibold mb-1">
+                                    Expiration Date
+                                </label>
+                                <input type="date" id="picker_expiration_date" class="form-control form-control-sm">
+                            </div>
+
+                            <div class="col-md-3">
+                                <button type="button" id="addDeliveryLineBtn" class="btn btn-sm btn-success w-100">
+                                    + Add Product to Batch
+                                </button>
+                            </div>
+                        </div>
                     </div>
+                </div>
+
+                {{-- Selected Products Batch Table --}}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover align-middle mb-0" id="deliveryLinesTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Product</th>
+                                <th class="text-end" style="width: 140px;">Unit Cost</th>
+                                <th class="text-end" style="width: 130px;">Qty</th>
+                                <th style="width: 155px;">Expiration Date</th>
+                                <th class="text-end" style="width: 150px;">Line Subtotal</th>
+                                <th class="text-center" style="width: 80px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="deliveryLinesBody">
+                            @php
+                                $oldItems = old('items', []);
+                                $productMap = $products->keyBy('product_id');
+                            @endphp
+                            @foreach ($oldItems as $idx => $item)
+                                @php
+                                    $prod = $productMap->get((int) ($item['product_id'] ?? 0));
+                                    $uCost = (float) ($item['unit_cost'] ?? 0);
+                                    $qtyRec = (int) ($item['quantity_received'] ?? 0);
+                                    $expDate = $item['expiration_date'] ?? '';
+                                    $sub = round($uCost * $qtyRec, 2);
+                                @endphp
+                                @if($prod)
+                                    <tr data-index="{{ $idx }}">
+                                        <td>
+                                            <span class="fw-semibold">{{ $prod->product_name }}</span>
+                                            <div class="small text-muted">#{{ $prod->product_id }} · {{ $prod->category }}</div>
+                                            <input type="hidden" name="items[{{ $idx }}][product_id]" value="{{ $prod->product_id }}">
+                                        </td>
+                                        <td>
+                                            <input type="number" name="items[{{ $idx }}][unit_cost]" step="0.01" min="0.01"
+                                                   value="{{ number_format($uCost, 2, '.', '') }}"
+                                                   class="form-control form-control-sm text-end line-cost-input" required>
+                                        </td>
+                                        <td>
+                                            <input type="number" name="items[{{ $idx }}][quantity_received]" step="1" min="1"
+                                                   value="{{ $qtyRec }}"
+                                                   class="form-control form-control-sm text-end line-qty-input" required>
+                                        </td>
+                                        <td>
+                                            <input type="date" name="items[{{ $idx }}][expiration_date]"
+                                                   value="{{ $expDate }}"
+                                                   class="form-control form-control-sm line-exp-input">
+                                        </td>
+                                        <td class="text-end fw-semibold line-subtotal-cell">
+                                            ₱{{ number_format($sub, 2) }}
+                                        </td>
+                                        <td class="text-center">
+                                            <button type="button" class="btn btn-sm btn-outline-danger remove-line-btn">×</button>
+                                        </td>
+                                    </tr>
+                                @endif
+                            @endforeach
+                            <tr id="emptyBatchRow" @if(count($oldItems)) style="display: none;" @endif>
+                                <td colspan="6" class="text-center text-muted py-3">
+                                    No products added to this delivery batch yet. Search and add products above.
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot class="table-light">
+                            <tr>
+                                <th colspan="4" class="text-end">Batch Total Cost:</th>
+                                <th class="text-end fw-bold text-primary" id="batchTotalCostCell">₱0.00</th>
+                                <th></th>
+                            </tr>
+                        </tfoot>
+                    </table>
                 </div>
             </div>
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Save Delivery</button>
+                <button type="submit" class="btn btn-primary" id="saveDeliveryBatchBtn">Save Delivery</button>
             </div>
         </form>
     </div>
@@ -283,6 +391,168 @@
                 badge.textContent = '▾';
             }
         });
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const searchInput = document.getElementById('product_search_input');
+        const productSelect = document.getElementById('picker_product_id');
+        const unitCostInput = document.getElementById('picker_unit_cost');
+        const qtyInput = document.getElementById('picker_quantity');
+        const expInput = document.getElementById('picker_expiration_date');
+        const addLineBtn = document.getElementById('addDeliveryLineBtn');
+        const linesBody = document.getElementById('deliveryLinesBody');
+        const emptyRow = document.getElementById('emptyBatchRow');
+        const batchTotalCell = document.getElementById('batchTotalCostCell');
+        const deliveryForm = document.getElementById('receiveDeliveryForm');
+
+        const allOptions = Array.from(productSelect.options).filter((opt) => opt.value !== '');
+        let lineCounter = linesBody.querySelectorAll('tr[data-index]').length;
+
+        const formatPeso = (val) => '₱' + Number(val || 0).toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+
+        const recalculateTotals = () => {
+            let grandTotal = 0;
+            linesBody.querySelectorAll('tr[data-index]').forEach((tr) => {
+                const cost = parseFloat(tr.querySelector('.line-cost-input')?.value) || 0;
+                const qty = parseInt(tr.querySelector('.line-qty-input')?.value, 10) || 0;
+                const subtotal = cost * qty;
+                grandTotal += subtotal;
+                const subCell = tr.querySelector('.line-subtotal-cell');
+                if (subCell) {
+                    subCell.textContent = formatPeso(subtotal);
+                }
+            });
+
+            if (batchTotalCell) {
+                batchTotalCell.textContent = formatPeso(grandTotal);
+            }
+
+            const hasLines = linesBody.querySelectorAll('tr[data-index]').length > 0;
+            if (emptyRow) {
+                emptyRow.style.display = hasLines ? 'none' : '';
+            }
+        };
+
+        searchInput.addEventListener('input', () => {
+            const term = searchInput.value.trim().toLowerCase();
+            let firstVisible = null;
+
+            allOptions.forEach((opt) => {
+                const haystack = opt.dataset.search || '';
+                const match = term === '' || haystack.includes(term);
+                opt.hidden = !match;
+                if (match && !firstVisible) {
+                    firstVisible = opt;
+                }
+            });
+
+            if (productSelect.selectedOptions.length && productSelect.selectedOptions[0].hidden) {
+                productSelect.value = firstVisible ? firstVisible.value : '';
+            }
+        });
+
+        const attachRowEvents = (tr) => {
+            tr.querySelector('.line-cost-input')?.addEventListener('input', recalculateTotals);
+            tr.querySelector('.line-qty-input')?.addEventListener('input', recalculateTotals);
+            tr.querySelector('.remove-line-btn')?.addEventListener('click', () => {
+                tr.remove();
+                recalculateTotals();
+            });
+        };
+
+        linesBody.querySelectorAll('tr[data-index]').forEach(attachRowEvents);
+
+        addLineBtn.addEventListener('click', () => {
+            const selectedOpt = productSelect.selectedOptions[0];
+            const productId = selectedOpt ? selectedOpt.value : '';
+            const unitCost = parseFloat(unitCostInput.value);
+            const qty = parseInt(qtyInput.value, 10);
+            const expDate = expInput.value || '';
+
+            if (!productId) {
+                productSelect.focus();
+                return;
+            }
+            if (!unitCost || unitCost <= 0) {
+                unitCostInput.focus();
+                return;
+            }
+            if (!qty || qty <= 0) {
+                qtyInput.focus();
+                return;
+            }
+
+            const idx = lineCounter++;
+            const prodName = selectedOpt.dataset.name || selectedOpt.textContent;
+            const prodCategory = selectedOpt.dataset.category || '';
+            const subtotal = unitCost * qty;
+
+            const tr = document.createElement('tr');
+            tr.dataset.index = String(idx);
+            tr.innerHTML = `
+                <td>
+                    <span class="fw-semibold">${prodName}</span>
+                    <div class="small text-muted">#${productId}${prodCategory ? ' · ' + prodCategory : ''}</div>
+                    <input type="hidden" name="items[${idx}][product_id]" value="${productId}">
+                </td>
+                <td>
+                    <input type="number" name="items[${idx}][unit_cost]" step="0.01" min="0.01"
+                           value="${unitCost.toFixed(2)}"
+                           class="form-control form-control-sm text-end line-cost-input" required>
+                </td>
+                <td>
+                    <input type="number" name="items[${idx}][quantity_received]" step="1" min="1"
+                           value="${qty}"
+                           class="form-control form-control-sm text-end line-qty-input" required>
+                </td>
+                <td>
+                    <input type="date" name="items[${idx}][expiration_date]"
+                           value="${expDate}"
+                           class="form-control form-control-sm line-exp-input">
+                </td>
+                <td class="text-end fw-semibold line-subtotal-cell">
+                    ${formatPeso(subtotal)}
+                </td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-sm btn-outline-danger remove-line-btn">×</button>
+                </td>
+            `;
+
+            linesBody.insertBefore(tr, emptyRow);
+            attachRowEvents(tr);
+            recalculateTotals();
+
+            unitCostInput.value = '';
+            qtyInput.value = '1';
+            expInput.value = '';
+            productSelect.focus();
+        });
+
+        deliveryForm?.addEventListener('submit', (event) => {
+            const count = linesBody.querySelectorAll('tr[data-index]').length;
+            if (count === 0) {
+                event.preventDefault();
+                productSelect.focus();
+                return;
+            }
+
+            if (!deliveryForm.checkValidity()) return;
+            const submitBtn = deliveryForm.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                if (submitBtn.dataset.submitting === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+                submitBtn.dataset.submitting = 'true';
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Processing...';
+            }
+        });
+
+        recalculateTotals();
     });
 </script>
 @if ($errors->any())

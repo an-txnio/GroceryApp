@@ -48,7 +48,7 @@
                     </form>
 
                     {{-- Add to Cart Form --}}
-                    <form method="POST" action="{{ route('pos.cart.add') }}">
+                    <form method="POST" action="{{ route('pos.cart.add') }}" class="pos-form">
                         @csrf
                         <input type="hidden" name="search" value="{{ $search }}">
 
@@ -91,7 +91,7 @@
                 <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
                     <h2 class="h6 fw-bold mb-0">Current Cart</h2>
                     @if(count($cart['lines']))
-                        <form method="POST" action="{{ route('pos.cart.clear') }}">
+                        <form method="POST" action="{{ route('pos.cart.clear') }}" class="pos-form">
                             @csrf
                             @method('DELETE')
                             <input type="hidden" name="search" value="{{ $search }}">
@@ -120,7 +120,7 @@
                                         <td class="text-end">{{ $line['quantity'] }}</td>
                                         <td class="text-end fw-semibold">₱{{ number_format($line['subtotal'], 2) }}</td>
                                         <td class="text-end">
-                                            <form method="POST" action="{{ route('pos.cart.remove', $line['product']->product_id) }}">
+                                            <form method="POST" action="{{ route('pos.cart.remove', $line['product']->product_id) }}" class="pos-form">
                                                 @csrf
                                                 @method('DELETE')
                                                 <input type="hidden" name="search" value="{{ $search }}">
@@ -143,7 +143,7 @@
                     </div>
 
                     {{-- Checkout Form --}}
-                    <form method="POST" action="{{ route('pos.checkout') }}">
+                    <form method="POST" action="{{ route('pos.checkout') }}" class="pos-form">
                         @csrf
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
@@ -199,4 +199,23 @@
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form.pos-form').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            if (!form.checkValidity()) return;
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (!submitBtn) return;
+            if (submitBtn.dataset.submitting === 'true') {
+                event.preventDefault();
+                return;
+            }
+            submitBtn.dataset.submitting = 'true';
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Processing...';
+        });
+    });
+});
+</script>
 @endsection

@@ -91,8 +91,8 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th>ID</th>
-                        <th>Product</th>
+                        <th>Product ID</th>
+                        <th>Product Name</th>
                         <th>Category</th>
                         <th class="text-end">Receipts</th>
                         <th class="text-end">Units Sold</th>
@@ -105,9 +105,9 @@
                             <td class="fw-semibold">#{{ $rep->product_id }}</td>
                             <td class="fw-semibold">{{ $rep->product_name }}</td>
                             <td>{{ $rep->category }}</td>
-                            <td class="text-end">{{ number_format($rep->receipt_count) }}</td>
-                            <td class="text-end">{{ number_format($rep->units_sold) }}</td>
-                            <td class="text-end fw-bold text-success">₱{{ number_format($rep->total_sales, 2) }}</td>
+                            <td class="text-end">{{ number_format((int) $rep->receipt_count) }}</td>
+                            <td class="text-end">{{ number_format((int) $rep->units_sold) }}</td>
+                            <td class="text-end fw-bold text-success">₱{{ number_format((float) $rep->total_sales, 2) }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -210,36 +210,10 @@
                 <tbody>
                     @forelse($salesLogs as $receipt)
                         @php
-                            $collapseId = 'receiptDetails_' . $receipt->sales_id . '_' . $loop->index;
-                            $rawItems   = collect($receipt->items ?? []);
-
-                            // Consolidate duplicate product_id rows within the same receipt
-                            $items = $rawItems
-                                ->unique(function ($row) {
-                                    return $row->sales_detail_id ?? ($row->product_id . '-' . $row->quantity_sold . '-' . $row->unit_price_sold);
-                                })
-                                ->groupBy('product_id')
-                                ->map(function ($prodRows) {
-                                    $firstItem = clone $prodRows->first();
-                                    $totalQty  = (int) $prodRows->sum(fn ($r) => (int) $r->quantity_sold);
-                                    $subtotal  = round((float) $prodRows->sum(function ($r) {
-                                        $qty   = (int) $r->quantity_sold;
-                                        $price = (float) $r->unit_price_sold;
-                                        return $price > 0 ? ($qty * $price) : (float) ($r->subtotal_price ?? 0);
-                                    }), 2);
-
-                                    $firstItem->quantity_sold  = $totalQty;
-                                    $firstItem->unit_price_sold = $totalQty > 0
-                                        ? round($subtotal / $totalQty, 2)
-                                        : (float) $firstItem->unit_price_sold;
-                                    $firstItem->subtotal_price  = $subtotal;
-
-                                    return $firstItem;
-                                })
-                                ->values();
-
+                            $collapseId   = 'receiptDetails_' . $receipt->sales_id . '_' . $loop->index;
+                            $items        = collect($receipt->items ?? []);
                             $totalUnits   = (int) $items->sum('quantity_sold');
-                            $receiptTotal = round((float) $items->sum('subtotal_price'), 2);
+                            $receiptTotal = round((float) ($receipt->receipt_total ?? $items->sum('subtotal_price')), 2);
                         @endphp
                         <tr role="button"
                             data-bs-toggle="collapse"

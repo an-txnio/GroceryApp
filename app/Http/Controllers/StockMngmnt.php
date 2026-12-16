@@ -76,30 +76,56 @@ class StockMngmnt extends Controller
     }
 
     /**
-     * Handle Receive Delivery Form Modal submission via SP_AddStockPurchase.
+     * Handle multi-product Receive Delivery modal submission via SP_AddStockPurchase.
+     * Shared across batch: supplier_id, employee_id, delivery_date.
+     * Per product item: product_id, unit_cost, quantity_received, optional expiration_date.
      */
     public function storeDelivery(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'supplier_id'       => ['required', 'integer', 'exists:Supplier_T,supplier_id'],
-            'employee_id'       => ['required', 'integer', 'exists:Employee_T,employee_id'],
-            'order_date'        => ['nullable', 'date'],
-            'product_id'        => ['required', 'integer', 'exists:Product_T,product_id'],
-            'unit_cost'         => ['required', 'numeric', 'gt:0'],
-            'delivery_date'     => ['required', 'date'],
-            'expiration_date'   => ['nullable', 'date', 'after_or_equal:delivery_date'],
-            'quantity_received' => ['required', 'integer', 'gt:0'],
+            'supplier_id'               => ['required', 'integer', 'exists:Supplier_T,supplier_id'],
+            'employee_id'               => ['required', 'integer', 'exists:Employee_T,employee_id'],
+            'delivery_date'             => ['required', 'date'],
+            'items'                     => ['required', 'array', 'min:1'],
+            'items.*.product_id'        => ['required', 'integer', 'exists:Product_T,product_id'],
+            'items.*.unit_cost'         => ['required', 'numeric', 'gt:0'],
+            'items.*.quantity_received' => ['required', 'integer', 'gt:0'],
+            'items.*.expiration_date'   => ['nullable', 'date', 'after_or_equal:delivery_date'],
+        ], [
+            'items.required' => 'Please add at least one product to the delivery batch.',
+            'items.min'      => 'Please add at least one product to the delivery batch.',
         ]);
 
         try {
-            DB::statement('CALL SP_AddStockPurchase(?, ?, ?, ?, ?, ?)', [
-                (int) $validated['employee_id'],
-                (int) $validated['supplier_id'],
-                (int) $validated['product_id'],
-                (float) $validated['unit_cost'],
-                $validated['delivery_date'],
-                (int) $validated['quantity_received'],
-            ]);
+            $supplierId   = (int) $validated['supplier_id'];
+            $employeeId   = (int) $validated['employee_id'];
+            $deliveryDate = $validated['delivery_date'];
+            $hasInventoryTable = DB::getSchemaBuilder()->hasTable('Inventory_T');
+
+            foreach ($validated['items'] as $item) {
+                $productId        = (int) $item['product_id'];
+                $unitCost         = (float) $item['unit_cost'];
+                $quantityReceived = (int) $item['quantity_received'];
+                $expirationDate   = $item['expiration_date'] ?? null;
+
+                DB::statement('CALL SP_AddStockPurchase(?, ?, ?, ?, ?, ?)', [
+                    $employeeId,
+                    $supplierId,
+                    $productId,
+                    $unitCost,
+                    $deliveryDate,
+                    $quantityReceived,
+                ]);
+
+                if (! empty($expirationDate) && $hasInventoryTable) {
+                    DB::table('Inventory_T')
+                        ->where('product_id', $productId)
+                        ->whereNull('expiration_date')
+                        ->orderByDesc('inventory_id')
+                        ->limit(1)
+                        ->update(['expiration_date' => $expirationDate]);
+                }
+            }
         } catch (QueryException $e) {
             $sqlError = $e->errorInfo[2] ?? 'Database validation error.';
 
@@ -108,8 +134,10 @@ class StockMngmnt extends Controller
                 ->with('error', "SP_AddStockPurchase / Stock Trigger blocked delivery: {$sqlError}");
         }
 
+        $itemCount = count($validated['items']);
+
         return redirect()
             ->route('stock.index')
-            ->with('success', 'Delivery recorded and purchase order created via SP_AddStockPurchase.');
+            ->with('success', "Recorded {$itemCount} product delivery line(s) via SP_AddStockPurchase.");
     }
 }
