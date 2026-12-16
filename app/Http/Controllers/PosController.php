@@ -24,15 +24,15 @@ class PosController extends Controller
 
     private function activeProducts(string $search = '')
     {
-        return Product::where('is_active', 1)
+        return Pos::pricedProductsQuery()
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($sub) use ($search) {
-                    $sub->where('product_name', 'like', "%{$search}%")
-                        ->orWhere('category', 'like', "%{$search}%");
+                    $sub->where('p.product_name', 'like', "%{$search}%")
+                        ->orWhere('p.category', 'like', "%{$search}%");
                 });
             })
-            ->orderBy('product_name')
-            ->orderBy('product_id')
+            ->orderBy('p.product_name')
+            ->orderBy('p.product_id')
             ->get();
     }
 
@@ -95,7 +95,7 @@ class PosController extends Controller
             'product_id.exists'   => 'Selected product is inactive or does not exist.',
         ]);
 
-        $product = Product::where('is_active', 1)->findOrFail($data['product_id']);
+        $product = Pos::pricedProductsQuery()->where('p.product_id', $data['product_id'])->firstOrFail();
         $cart    = session('pos_cart', []);
         $newQty  = ($cart[$product->product_id] ?? 0) + (int) $data['quantity'];
 
@@ -161,7 +161,7 @@ class PosController extends Controller
 
         $items = [];
         foreach ($cart as $productId => $quantity) {
-            $product = Product::where('is_active', 1)->find($productId);
+            $product = Pos::pricedProductsQuery()->where('p.product_id', $productId)->first();
             if (! $product) {
                 unset($cart[$productId]);
                 session(['pos_cart' => $cart]);

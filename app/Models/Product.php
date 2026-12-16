@@ -21,9 +21,10 @@ class Product extends Model
     ];
 
     protected $casts = [
-        'unit_price' => 'decimal:2',
+        'markup_perc'    => 'decimal:2',
+        'unit_price'     => 'decimal:2',
         'total_quantity' => 'integer',
-        'is_active' => 'boolean',
+        'is_active'      => 'boolean',
     ];
 
     public function saleDetails(): HasMany

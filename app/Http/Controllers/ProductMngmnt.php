@@ -24,11 +24,48 @@ class ProductMngmnt extends Controller
         ]);
     }
 
+    // LATEST STOCK PURCHASE UNIT COST FOR A PRODUCT
+    private function latestPurchaseUnitCost(int $productId): ?float
+    {
+        $cost = DB::table('Stock_Purchase_Detail_T')
+            ->where('product_id', $productId)
+            ->orderByDesc('delivery_date')
+            ->orderByDesc('stock_purchase_detail_id')
+            ->value('unit_cost');
+
+        return $cost !== null ? (float) $cost : null;
+    }
+
     // PRODUCT LIST
     public function index(Request $request)
     {
-        // Show active products only
-        $query = Product::where('is_active', 1);
+        $latestCostSub = DB::table('Stock_Purchase_Detail_T as spd')
+            ->join(
+                DB::raw('(SELECT product_id, MAX(stock_purchase_detail_id) AS max_detail_id
+                          FROM Stock_Purchase_Detail_T
+                          GROUP BY product_id) latest_spd'),
+                function ($join) {
+                    $join->on('spd.product_id', '=', 'latest_spd.product_id')
+                         ->on('spd.stock_purchase_detail_id', '=', 'latest_spd.max_detail_id');
+                }
+            )
+            ->select('spd.product_id', 'spd.unit_cost');
+
+        // Show active products only with computed unit_price = latest unit_cost * markup_perc when available
+        $query = Product::query()
+            ->from('Product_T as p')
+            ->leftJoinSub($latestCostSub, 'lc', function ($join) {
+                $join->on('p.product_id', '=', 'lc.product_id');
+            })
+            ->where('p.is_active', 1)
+            ->select(
+                'p.*',
+                DB::raw('lc.unit_cost AS latest_purchase_unit_cost'),
+                DB::raw('CASE
+                    WHEN lc.unit_cost IS NOT NULL THEN ROUND(lc.unit_cost * p.markup_perc, 2)
+                    ELSE ROUND(p.unit_price, 2)
+                END AS unit_price')
+            );
 
         // Search by Product ID or Product Name ONLY
         if ($request->filled('search')) {
@@ -36,41 +73,41 @@ class ProductMngmnt extends Controller
 
             if ($search !== '') {
                 $query->where(function ($q) use ($search) {
-                    $q->where('product_id', 'like', '%' . $search . '%')
-                      ->orWhere('product_name', 'like', '%' . $search . '%');
+                    $q->where('p.product_id', 'like', '%' . $search . '%')
+                      ->orWhere('p.product_name', 'like', '%' . $search . '%');
                 });
             }
         }
 
         // Category filter
         if ($request->filled('category')) {
-            $query->where('category', $request->category);
+            $query->where('p.category', $request->category);
         }
 
         // Stock filters
         if ($request->filter == 'low_stock') {
-            $query->whereBetween('total_quantity', [1, 20]);
+            $query->whereBetween('p.total_quantity', [1, 20]);
         }
 
         if ($request->filter == 'out_of_stock') {
-            $query->where('total_quantity', 0);
+            $query->where('p.total_quantity', 0);
         }
 
         // Sorting
         switch ($request->sort) {
             case 'id_asc':
-                $query->orderBy('product_id', 'asc');
+                $query->orderBy('p.product_id', 'asc');
                 break;
             case 'id_desc':
-                $query->orderBy('product_id', 'desc');
+                $query->orderBy('p.product_id', 'desc');
                 break;
             case 'stock_asc':
-                $query->orderBy('total_quantity', 'asc')
-                      ->orderBy('product_id', 'asc');
+                $query->orderBy('p.total_quantity', 'asc')
+                      ->orderBy('p.product_id', 'asc');
                 break;
             default:
-                $query->orderBy('product_name', 'asc')
-                      ->orderBy('product_id', 'asc');
+                $query->orderBy('p.product_name', 'asc')
+                      ->orderBy('p.product_id', 'asc');
                 break;
         }
 
@@ -140,12 +177,14 @@ class ProductMngmnt extends Controller
             'unit_price.decimal' => 'Unit price can have a maximum of 2 decimal places.',
         ]);
 
+        $unitPrice = round((float) $validated['unit_price'], 2);
+
         try {
             DB::statement('CALL SP_AddProduct(?, ?, ?, ?)', [
                 $validated['product_name'],
                 $validated['category'],
-                $validated['markup_perc'],
-                $validated['unit_price'],
+                round((float) $validated['markup_perc'], 2),
+                $unitPrice,
             ]);
 
             return redirect()
@@ -165,6 +204,11 @@ class ProductMngmnt extends Controller
     {
         $product = Product::where('is_active', 1)
             ->findOrFail($id);
+
+        $latestCost = $this->latestPurchaseUnitCost((int) $product->product_id);
+        if ($latestCost !== null) {
+            $product->unit_price = round($latestCost * (float) $product->markup_perc, 2);
+        }
 
         return response()->json($product);
     }
@@ -193,12 +237,12 @@ class ProductMngmnt extends Controller
             'markup_perc' => [
                 'required',
                 'numeric',
-                'min:0',
+                'min:1.00',
                 'max:9.99',
                 'decimal:0,2',
             ],
             'unit_price' => [
-                'required',
+                'nullable',
                 'numeric',
                 'gt:0',
                 'max:99999999.99',
@@ -212,23 +256,33 @@ class ProductMngmnt extends Controller
             'category.max' => 'Category cannot exceed 50 characters.',
             'markup_perc.required' => 'Please enter a markup multiplier.',
             'markup_perc.numeric' => 'Markup must be a valid number.',
-            'markup_perc.min' => 'Markup cannot be negative.',
+            'markup_perc.min' => 'Markup multiplier must be at least 1.00.',
             'markup_perc.max' => 'Markup cannot exceed 9.99.',
             'markup_perc.decimal' => 'Markup can have a maximum of 2 decimal places.',
-            'unit_price.required' => 'Please enter a unit price.',
             'unit_price.numeric' => 'Unit price must be a valid number.',
             'unit_price.gt' => 'Unit price must be greater than zero.',
             'unit_price.max' => 'Unit price exceeds allowed maximum.',
             'unit_price.decimal' => 'Unit price can have a maximum of 2 decimal places.',
         ]);
 
+        $markupPerc = round((float) $validated['markup_perc'], 2);
+        $latestCost = $this->latestPurchaseUnitCost((int) $product->product_id);
+
+        if ($latestCost !== null) {
+            $computedUnitPrice = round($latestCost * $markupPerc, 2);
+        } elseif (! empty($validated['unit_price'])) {
+            $computedUnitPrice = round((float) $validated['unit_price'], 2);
+        } else {
+            $computedUnitPrice = round((float) $product->unit_price, 2);
+        }
+
         try {
             DB::statement('CALL SP_UpdateProduct(?, ?, ?, ?, ?)', [
                 $product->product_id,
                 $validated['product_name'],
                 $validated['category'],
-                $validated['markup_perc'],
-                $validated['unit_price'],
+                $markupPerc,
+                $computedUnitPrice,
             ]);
 
             return redirect()

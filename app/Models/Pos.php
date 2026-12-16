@@ -9,6 +9,36 @@ class Pos extends Model
 {
     public const PAYMENT_METHODS = ['CASH', 'GCASH', 'MAYA'];
 
+    public static function pricedProductsQuery()
+    {
+        $latestCostSub = DB::table('Stock_Purchase_Detail_T as spd')
+            ->join(
+                DB::raw('(SELECT product_id, MAX(stock_purchase_detail_id) AS max_detail_id
+                          FROM Stock_Purchase_Detail_T
+                          GROUP BY product_id) latest_spd'),
+                function ($join) {
+                    $join->on('spd.product_id', '=', 'latest_spd.product_id')
+                        ->on('spd.stock_purchase_detail_id', '=', 'latest_spd.max_detail_id');
+                }
+            )
+            ->select('spd.product_id', 'spd.unit_cost');
+
+        return Product::query()
+            ->from('Product_T as p')
+            ->leftJoinSub($latestCostSub, 'lc', function ($join) {
+                $join->on('p.product_id', '=', 'lc.product_id');
+            })
+            ->where('p.is_active', 1)
+            ->select(
+                'p.*',
+                DB::raw('lc.unit_cost AS latest_purchase_unit_cost'),
+                DB::raw('CASE
+                    WHEN lc.unit_cost IS NOT NULL THEN ROUND(lc.unit_cost * p.markup_perc, 2)
+                    ELSE ROUND(p.unit_price, 2)
+                END AS unit_price')
+            );
+    }
+
     public static function cashiers()
     {
         return Employee::where('is_active', 1)
@@ -20,15 +50,15 @@ class Pos extends Model
 
     public static function availableProducts(string $search = '')
     {
-        return Product::where('is_active', 1)
+        return self::pricedProductsQuery()
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($sub) use ($search) {
-                    $sub->where('product_name', 'like', "%{$search}%")
-                        ->orWhere('category', 'like', "%{$search}%");
+                    $sub->where('p.product_name', 'like', "%{$search}%")
+                        ->orWhere('p.category', 'like', "%{$search}%");
                 });
             })
-            ->orderBy('product_name')
-            ->orderBy('product_id')
+            ->orderBy('p.product_name')
+            ->orderBy('p.product_id')
             ->get();
     }
 
@@ -41,8 +71,8 @@ class Pos extends Model
             ];
         }
 
-        $products = Product::where('is_active', 1)
-            ->whereIn('product_id', array_keys($cart))
+        $products = self::pricedProductsQuery()
+            ->whereIn('p.product_id', array_keys($cart))
             ->get()
             ->keyBy('product_id');
 
