@@ -7,7 +7,6 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h4 fw-bold mb-1">Product Catalog Management</h1>
-            
         </div>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">
@@ -137,7 +136,7 @@
                 </div>
 
                 <div class="modal-body">
-                    <p class="text-muted small">Fields marked with <span class="text-danger">*</span> are required.</p>
+                    <p class="text-muted small">Fields marked with <span class="text-danger">*</span> are required. Unit price is calculated automatically from unit cost and markup multiplier.</p>
 
                     @if($errors->any() && old('form_source') == 'add')
                         <div class="alert alert-danger" role="alert">
@@ -195,20 +194,6 @@
                             @enderror
                         @endif
                     </div>
-
-                    <div class="mb-0">
-                        <label for="add_unit_price" class="form-label">Unit Price <span class="text-danger">*</span></label>
-                        <input type="number" name="unit_price" id="add_unit_price"
-                               class="form-control @if(old('form_source') == 'add') @error('unit_price') is-invalid @enderror @endif"
-                               value="{{ old('form_source') == 'add' ? old('unit_price') : '' }}"
-                               min="0.01" max="99999999.99" step="0.01" placeholder="Example: 103.00" required>
-                        <div class="form-text">Must be greater than 0.00 for SP_AddProduct and TR_Product_In_Validate.</div>
-                        @if(old('form_source') == 'add')
-                            @error('unit_price')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        @endif
-                    </div>
                 </div>
 
                 <div class="modal-footer">
@@ -222,6 +207,18 @@
 
 {{-- Edit & Delete Modals --}}
 @foreach($products as $product)
+    @php
+        $latestCost = $product->latest_purchase_unit_cost !== null
+            ? (float) $product->latest_purchase_unit_cost
+            : null;
+        $initialMarkup = (old('form_source') == 'edit' && old('editing_product_id') == $product->product_id)
+            ? (float) old('markup_perc', $product->markup_perc)
+            : (float) $product->markup_perc;
+        $previewPrice = $latestCost !== null
+            ? round($latestCost * $initialMarkup, 2)
+            : round((float) $product->unit_price, 2);
+    @endphp
+
     <div class="modal fade" id="editProduct{{ $product->product_id }}" tabindex="-1" aria-labelledby="editProductLabel{{ $product->product_id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
@@ -269,16 +266,26 @@
 
                         <div class="mb-3">
                             <label for="edit_markup_{{ $product->product_id }}" class="form-label">Markup Multiplier <span class="text-danger">*</span></label>
-                            <input type="number" name="markup_perc" id="edit_markup_{{ $product->product_id }}" class="form-control"
+                            <input type="number" name="markup_perc" id="edit_markup_{{ $product->product_id }}"
+                                   class="form-control edit-markup-input"
+                                   data-latest-cost="{{ $latestCost !== null ? number_format($latestCost, 2, '.', '') : '' }}"
+                                   data-preview-target="#edit_price_preview_{{ $product->product_id }}"
                                    value="{{ old('form_source') == 'edit' && old('editing_product_id') == $product->product_id ? old('markup_perc') : $product->markup_perc }}"
-                                   min="0" max="9.99" step="0.01" required>
+                                   min="1.00" max="9.99" step="0.01" required>
                         </div>
 
                         <div class="mb-0">
-                            <label for="edit_price_{{ $product->product_id }}" class="form-label">Unit Price <span class="text-danger">*</span></label>
-                            <input type="number" name="unit_price" id="edit_price_{{ $product->product_id }}" class="form-control"
-                                   value="{{ old('form_source') == 'edit' && old('editing_product_id') == $product->product_id ? old('unit_price') : $product->unit_price }}"
-                                   min="0.01" max="99999999.99" step="0.01" required>
+                            <label class="form-label">Computed Unit Price (Auto-Generated)</label>
+                            <input type="text" id="edit_price_preview_{{ $product->product_id }}"
+                                   class="form-control bg-light"
+                                   value="₱{{ number_format($previewPrice, 2) }}" readonly tabindex="-1">
+                            <div class="form-text">
+                                @if($latestCost !== null)
+                                    Latest Unit Cost: ₱{{ number_format($latestCost, 2) }} × Markup Multiplier
+                                @else
+                                    No stock purchase cost recorded yet; updates once stock is received.
+                                @endif
+                            </div>
                         </div>
                     </div>
 
@@ -303,6 +310,25 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.edit-markup-input').forEach(function (input) {
+        const previewEl = input.dataset.previewTarget
+            ? document.querySelector(input.dataset.previewTarget)
+            : null;
+        const latestCost = parseFloat(input.dataset.latestCost);
+
+        if (!previewEl || Number.isNaN(latestCost)) return;
+
+        const updatePreview = function () {
+            const markup = parseFloat(input.value);
+            if (!Number.isNaN(markup) && markup > 0) {
+                previewEl.value = '₱' + (latestCost * markup).toFixed(2);
+            }
+        };
+
+        input.addEventListener('input', updatePreview);
+        input.addEventListener('change', updatePreview);
+    });
+
     document.querySelectorAll('.product-form').forEach(function (form) {
         form.addEventListener('submit', function (event) {
             if (!form.checkValidity()) return;

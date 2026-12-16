@@ -128,7 +128,7 @@ class ProductMngmnt extends Controller
         ));
     }
 
-    // ADD PRODUCT
+    // ADD PRODUCT (unit_price is generated once stock is purchased; starts at 0.00)
     public function store(Request $request)
     {
         $this->normalizeProductInput($request);
@@ -152,13 +152,6 @@ class ProductMngmnt extends Controller
                 'max:9.99',
                 'decimal:0,2',
             ],
-            'unit_price' => [
-                'required',
-                'numeric',
-                'gt:0',
-                'max:99999999.99',
-                'decimal:0,2',
-            ],
         ], [
             'product_name.required' => 'Please enter a product name.',
             'product_name.max' => 'Product name cannot exceed 100 characters.',
@@ -170,21 +163,17 @@ class ProductMngmnt extends Controller
             'markup_perc.min' => 'Markup multiplier must be at least 1.00.',
             'markup_perc.max' => 'Markup cannot exceed 9.99.',
             'markup_perc.decimal' => 'Markup can have a maximum of 2 decimal places.',
-            'unit_price.required' => 'Please enter a unit price.',
-            'unit_price.numeric' => 'Unit price must be a valid number.',
-            'unit_price.gt' => 'Unit price must be greater than zero.',
-            'unit_price.max' => 'Unit price exceeds allowed maximum.',
-            'unit_price.decimal' => 'Unit price can have a maximum of 2 decimal places.',
         ]);
 
-        $unitPrice = round((float) $validated['unit_price'], 2);
+        $markupPerc = round((float) $validated['markup_perc'], 2);
+        $initialUnitPrice = 0.00;
 
         try {
             DB::statement('CALL SP_AddProduct(?, ?, ?, ?)', [
                 $validated['product_name'],
                 $validated['category'],
-                round((float) $validated['markup_perc'], 2),
-                $unitPrice,
+                $markupPerc,
+                $initialUnitPrice,
             ]);
 
             return redirect()
@@ -213,7 +202,7 @@ class ProductMngmnt extends Controller
         return response()->json($product);
     }
 
-    // UPDATE PRODUCT
+    // UPDATE PRODUCT (unit_price is derived from latest purchase unit_cost * markup_perc)
     public function update(Request $request, $id)
     {
         $product = Product::where('is_active', 1)
@@ -241,13 +230,6 @@ class ProductMngmnt extends Controller
                 'max:9.99',
                 'decimal:0,2',
             ],
-            'unit_price' => [
-                'nullable',
-                'numeric',
-                'gt:0',
-                'max:99999999.99',
-                'decimal:0,2',
-            ],
         ], [
             'product_name.required' => 'Please enter a product name.',
             'product_name.max' => 'Product name cannot exceed 100 characters.',
@@ -259,22 +241,13 @@ class ProductMngmnt extends Controller
             'markup_perc.min' => 'Markup multiplier must be at least 1.00.',
             'markup_perc.max' => 'Markup cannot exceed 9.99.',
             'markup_perc.decimal' => 'Markup can have a maximum of 2 decimal places.',
-            'unit_price.numeric' => 'Unit price must be a valid number.',
-            'unit_price.gt' => 'Unit price must be greater than zero.',
-            'unit_price.max' => 'Unit price exceeds allowed maximum.',
-            'unit_price.decimal' => 'Unit price can have a maximum of 2 decimal places.',
         ]);
 
         $markupPerc = round((float) $validated['markup_perc'], 2);
         $latestCost = $this->latestPurchaseUnitCost((int) $product->product_id);
-
-        if ($latestCost !== null) {
-            $computedUnitPrice = round($latestCost * $markupPerc, 2);
-        } elseif (! empty($validated['unit_price'])) {
-            $computedUnitPrice = round((float) $validated['unit_price'], 2);
-        } else {
-            $computedUnitPrice = round((float) $product->unit_price, 2);
-        }
+        $computedUnitPrice = $latestCost !== null
+            ? round($latestCost * $markupPerc, 2)
+            : round((float) $product->unit_price, 2);
 
         try {
             DB::statement('CALL SP_UpdateProduct(?, ?, ?, ?, ?)', [
